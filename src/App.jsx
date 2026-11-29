@@ -115,44 +115,8 @@ const ICONS = {
 
 
 /* =========================================================
-   RADIAL WHEEL — SVG wedge sector navigation
+   RADIAL WHEEL — ultra-thin circular thread navigation
    ========================================================= */
-
-/**
- * Compute an SVG arc path for one wheel sector.
- *
- * @param {number} cx          - center x
- * @param {number} cy          - center y
- * @param {number} innerR      - inner (hub) radius
- * @param {number} outerR      - outer radius
- * @param {number} startAngle  - start angle in radians
- * @param {number} endAngle    - end angle in radians
- * @returns {string} SVG path d attribute
- */
-function sectorPath(cx, cy, innerR, outerR, startAngle, endAngle) {
-  const cos = Math.cos;
-  const sin = Math.sin;
-
-  // Add a tiny gap (1.5 deg) between sectors for visual separation
-  const gap = (1.5 * Math.PI) / 180;
-  const s = startAngle + gap / 2;
-  const e = endAngle   - gap / 2;
-
-  const x1 = cx + outerR * cos(s);   const y1 = cy + outerR * sin(s);
-  const x2 = cx + outerR * cos(e);   const y2 = cy + outerR * sin(e);
-  const x3 = cx + innerR * cos(e);   const y3 = cy + innerR * sin(e);
-  const x4 = cx + innerR * cos(s);   const y4 = cy + innerR * sin(s);
-
-  const large = (e - s) > Math.PI ? 1 : 0;
-
-  return [
-    `M ${x1} ${y1}`,
-    `A ${outerR} ${outerR} 0 ${large} 1 ${x2} ${y2}`,
-    `L ${x3} ${y3}`,
-    `A ${innerR} ${innerR} 0 ${large} 0 ${x4} ${y4}`,
-    "Z",
-  ].join(" ");
-}
 
 /**
  * Compute the midpoint angle of a sector.
@@ -162,35 +126,53 @@ function sectorMid(startAngle, endAngle) {
 }
 
 /**
- * Compute centroid position (SVG units) of a sector for icon placement.
- * Uses the geometric centre of the arc band.
+ * Build a partial SVG arc path along a circle of radius R centred at (cx,cy).
+ * Used to draw the active arc highlight.
+ *
+ * @param {number} cx          - center x (SVG units)
+ * @param {number} cy          - center y
+ * @param {number} r           - radius
+ * @param {number} startAngle  - radians
+ * @param {number} endAngle    - radians
+ * @returns {string} SVG path d
  */
-function sectorCentroid(cx, cy, innerR, outerR, startAngle, endAngle) {
-  const mid  = sectorMid(startAngle, endAngle);
-  const r    = (innerR + outerR) / 2;
-  return { x: cx + r * Math.cos(mid), y: cy + r * Math.sin(mid) };
+function arcPath(cx, cy, r, startAngle, endAngle) {
+  // Shrink the arc by a small angular margin so it never touches the
+  // neighbouring sector's zone — keeps the highlight visually clean.
+  const margin = (4 * Math.PI) / 180;  // 4 degrees each side
+  const s = startAngle + margin;
+  const e = endAngle   - margin;
+
+  const x1 = cx + r * Math.cos(s);
+  const y1 = cy + r * Math.sin(s);
+  const x2 = cx + r * Math.cos(e);
+  const y2 = cy + r * Math.sin(e);
+
+  const large = (e - s) > Math.PI ? 1 : 0;
+
+  return `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2}`;
 }
 
 /**
- * RadialWheel — compact SVG navigation wheel anchored below a navbar trigger.
+ * RadialWheel — ultra-thin circular thread navigation wheel.
+ *
+ * Visual structure:
+ *   1. One thin SVG <circle> — the "thread".
+ *   2. An active arc <path> overlaid on the thread for the hovered sector.
+ *   3. Icons positioned directly on the circumference.
+ *   4. Invisible hit-area wedge paths that own all pointer events.
  *
  * Layering (independent fixed elements, no shared stacking context):
- *   .wheel-dim   — z:90, pointer-events:none  — dims page, never blocks input
+ *   .wheel-dim   — z:90, pointer-events:none  — dims page
  *   .wheel-stage — z:110, pointer-events:none on div/svg root
- *                  pointer-events:all on sector paths, hub, and outer boundary
- *
- * Hit testing: each sector <path> owns its pointer events. Individual sector
- * onPointerLeave does NOT clear hoveredIndex — only the outer-boundary circle's
- * onPointerLeave does, so the label remains stable while the pointer crosses
- * between sectors. The hub clears hoveredIndex (no active sector) but does not
- * close the wheel. The square corners of the SVG bounding box are dead.
+ *                  pointer-events:all on hit-area paths + boundary circle
  *
  * Props:
  *   item       — NAV_ITEMS entry
  *   anchorPos  — { top, centerX } in viewport px
  *   onNavigate — fn(href)
  *   onClose    — fn()
- *   isClosing  — bool   play exit animation before unmount
+ *   isClosing  — bool
  */
 function RadialWheel({ item, anchorPos, onNavigate, onClose, isClosing }) {
   const [hoveredIndex, setHoveredIndex] = useState(null);
@@ -202,13 +184,13 @@ function RadialWheel({ item, anchorPos, onNavigate, onClose, isClosing }) {
 
   // ---- Wheel geometry (SVG units) ----
   const SIZE         = 240;
-  const CX           = SIZE / 2;   // 120
-  const CY           = SIZE / 2;   // 120
-  const OUTER_R      = 100;
-  const INNER_R      = 42;
-  // Icon scale: map 24-unit viewBox into ring width
-  const RING_WIDTH   = OUTER_R - INNER_R;                // 58 SVG units
-  const ICON_SCALE   = (RING_WIDTH * 0.52) / 24;         // ~1.26 — fits icon in ~51% ring width
+  const CX           = SIZE / 2;      // 120
+  const CY           = SIZE / 2;      // 120
+  const THREAD_R     = 92;            // radius of the circular thread
+  const ICON_R       = THREAD_R;      // icons sit on the thread circumference
+  const ICON_SCALE   = 0.72;          // scale of 24-unit icon into SVG space
+  const HIT_INNER_R  = THREAD_R - 20; // inner boundary of hit-area wedges
+  const HIT_OUTER_R  = THREAD_R + 20; // outer boundary of hit-area wedges
   const FULL_ANGLE   = 2 * Math.PI;
   const SLICE        = FULL_ANGLE / count;
   const START_OFFSET = -Math.PI / 2;  // 12 o'clock
@@ -216,46 +198,40 @@ function RadialWheel({ item, anchorPos, onNavigate, onClose, isClosing }) {
   // ---- Position: center wheel below trigger, clamp to viewport ----
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  // Rendered pixel size matches CSS clamp(176px, 22vw, 232px)
-  const WHEEL_PX    = Math.min(232, Math.max(176, vw * 0.22));
+  // Rendered pixel size: matches CSS clamp(280px, 25vw, 340px)
+  const WHEEL_PX    = Math.min(340, Math.max(280, vw * 0.25));
   const GAP_PX      = 10;
   const rawLeft     = anchorPos ? anchorPos.centerX - WHEEL_PX / 2 : 0;
   const clampedLeft = Math.max(8, Math.min(rawLeft, vw - WHEEL_PX - 8));
   const rawTop      = anchorPos ? anchorPos.top + GAP_PX : 0;
   const clampedTop  = Math.max(8, Math.min(rawTop, vh - WHEEL_PX - 8));
-  // originX: where within the stage the trigger center falls (for grow-from-trigger)
   const originX     = anchorPos ? anchorPos.centerX - clampedLeft : WHEEL_PX / 2;
 
   // ---- Active index: hover takes priority over keyboard focus ----
   const activeIndex = hoveredIndex !== null ? hoveredIndex : focusedIndex;
 
   // ---- Hover label position (pixel-space, relative to stage div) ----
-  // Placed at OUTER_R + ~14 SVG units outward from sector mid-angle,
-  // converted to percentage of WHEEL_PX.
-  const LABEL_R_SVG = OUTER_R + 14;
+  // Placed radially outward past the icon, converted from SVG units to px.
+  const LABEL_R_SVG = THREAD_R + 20;
   let hoverLabelStyle = null;
   let hoverLabelText  = null;
   let hoverLabelAlign = "center";
 
   if (activeIndex !== null) {
-    const sec      = sectors[activeIndex];
-    const mid      = sectorMid(
+    const sec  = sectors[activeIndex];
+    const mid  = sectorMid(
       START_OFFSET + activeIndex * SLICE,
       START_OFFSET + (activeIndex + 1) * SLICE,
     );
-    // Convert SVG units → % of stage size
-    const pct      = WHEEL_PX / SIZE;
-    const lx       = (CX + LABEL_R_SVG * Math.cos(mid)) * pct;
-    const ly       = (CY + LABEL_R_SVG * Math.sin(mid)) * pct;
+    const pct  = WHEEL_PX / SIZE;
+    const lx   = (CX + LABEL_R_SVG * Math.cos(mid)) * pct;
+    const ly   = (CY + LABEL_R_SVG * Math.sin(mid)) * pct;
 
-    // Alignment: left of centre → right-align, right of centre → left-align
     const cosVal = Math.cos(mid);
     if (cosVal > 0.15)       hoverLabelAlign = "left";
     else if (cosVal < -0.15) hoverLabelAlign = "right";
     else                     hoverLabelAlign = "center";
 
-    // Horizontal room (px) between the label's anchor and the viewport edge,
-    // so a long label wraps instead of being clipped.
     const absX = clampedLeft + lx;
     const room = hoverLabelAlign === "left"  ? vw - 8 - absX
                : hoverLabelAlign === "right" ? absX - 8
@@ -265,18 +241,45 @@ function RadialWheel({ item, anchorPos, onNavigate, onClose, isClosing }) {
       width:      "max-content",
       maxWidth:   `${Math.max(72, room)}px`,
       whiteSpace: "normal",
-      left:      hoverLabelAlign === "right"  ? "auto" : `${lx}px`,
-      right:     hoverLabelAlign === "right"  ? `${WHEEL_PX - lx}px` : "auto",
+      left:      hoverLabelAlign === "right" ? "auto" : `${lx}px`,
+      right:     hoverLabelAlign === "right" ? `${WHEEL_PX - lx}px` : "auto",
       top:       `${ly}px`,
       textAlign: hoverLabelAlign,
-      transform: hoverLabelAlign === "left"   ? "translateY(-50%)"
-               : hoverLabelAlign === "right"  ? "translateY(-50%)"
+      transform: hoverLabelAlign === "left"  ? "translateY(-50%)"
+               : hoverLabelAlign === "right" ? "translateY(-50%)"
                : "translate(-50%, -50%)",
     };
     hoverLabelText = sec.href ? sec.label : `${sec.label} · soon`;
   }
 
-  // ---- Keyboard navigation (attached to SVG so Tab reaches it) ----
+  // ---- Invisible hit-area wedge path (donut slice around thread) ----
+  function hitPath(i) {
+    const startAngle = START_OFFSET + i * SLICE;
+    const endAngle   = startAngle + SLICE;
+    const gap        = (1.5 * Math.PI) / 180;
+    const s = startAngle + gap / 2;
+    const e = endAngle   - gap / 2;
+
+    const x1 = CX + HIT_OUTER_R * Math.cos(s);
+    const y1 = CY + HIT_OUTER_R * Math.sin(s);
+    const x2 = CX + HIT_OUTER_R * Math.cos(e);
+    const y2 = CY + HIT_OUTER_R * Math.sin(e);
+    const x3 = CX + HIT_INNER_R * Math.cos(e);
+    const y3 = CY + HIT_INNER_R * Math.sin(e);
+    const x4 = CX + HIT_INNER_R * Math.cos(s);
+    const y4 = CY + HIT_INNER_R * Math.sin(s);
+    const large = (e - s) > Math.PI ? 1 : 0;
+
+    return [
+      `M ${x1} ${y1}`,
+      `A ${HIT_OUTER_R} ${HIT_OUTER_R} 0 ${large} 1 ${x2} ${y2}`,
+      `L ${x3} ${y3}`,
+      `A ${HIT_INNER_R} ${HIT_INNER_R} 0 ${large} 0 ${x4} ${y4}`,
+      "Z",
+    ].join(" ");
+  }
+
+  // ---- Keyboard navigation ----
   const handleKeyDown = useCallback((e) => {
     if (e.key === "Escape") { onClose(); return; }
     if (e.key === "ArrowRight" || e.key === "ArrowDown") {
@@ -304,16 +307,13 @@ function RadialWheel({ item, anchorPos, onNavigate, onClose, isClosing }) {
   // ---- Render ----
   return (
     <>
-      {/* Dim layer — independent fixed element, pointer-events:none,
-          sits at z:90 below .navbar-wrapper (z:100). Never blocks input. */}
+      {/* Dim layer */}
       <div
         className={"wheel-dim" + (isClosing ? " wheel-dim-closing" : "")}
         aria-hidden="true"
       />
 
-      {/* Wheel stage — independent fixed element at z:110.
-          pointer-events:none on the div so square SVG corners are dead.
-          Individual paths and circles set pointer-events:all via CSS / inline. */}
+      {/* Wheel stage */}
       <div
         className={"wheel-stage" + (isClosing ? " wheel-stage-closing" : "")}
         role="dialog"
@@ -335,84 +335,48 @@ function RadialWheel({ item, anchorPos, onNavigate, onClose, isClosing }) {
           aria-label={`${item.label} navigation wheel. Use arrow keys to navigate.`}
           style={{ pointerEvents: "none" }}
         >
-          {/* ---- INTERACTIVE GROUP ----
-               The transparent bridge circle is the FIRST child, so it sits BENEATH the
-               sector paths (SVG paints in document order and the topmost shape gets the
-               pointer events). It keeps the wheel one continuous hover region across the
-               gaps between wedges. Leaving the whole group is the single place that
-               clears hover, so it cannot get stuck even on a fast exit. ---- */}
-          <g
-            onPointerLeave={(e) => {
-              if (e.pointerType === "touch") return;
-              setHoveredIndex(null);
-            }}
-          >
+          {/* ---- LAYER 1: THREAD — the idle thin circle ---- */}
           <circle
-            cx={CX} cy={CY} r={OUTER_R + 2}
-            fill="transparent"
-            stroke="none"
-            style={{ pointerEvents: "all", cursor: "default" }}
+            cx={CX} cy={CY} r={THREAD_R}
+            className="wheel-thread"
+            style={{ pointerEvents: "none" }}
           />
 
-          {/* ---- SECTOR PATHS (each owns its pointer events) ---- */}
-          {sectors.map((sec, i) => {
-            const startAngle = START_OFFSET + i * SLICE;
+          {/* ---- LAYER 2: ACTIVE ARC — illuminated portion for hovered sector ---- */}
+          {activeIndex !== null && (() => {
+            const startAngle = START_OFFSET + activeIndex * SLICE;
             const endAngle   = startAngle + SLICE;
-            const isActive   = i === activeIndex;
-            const available  = !!sec.href;
-            const isFocused  = focusedIndex === i && hoveredIndex === null;
-
+            const available  = !!sectors[activeIndex].href;
             return (
               <path
-                key={sec.label}
-                d={sectorPath(CX, CY, INNER_R, OUTER_R, startAngle, endAngle)}
-                className={[
-                  "wheel-sector",
-                  isActive               ? "wheel-sector-active"     : "",
-                  isFocused && !isActive ? "wheel-sector-focused"     : "",
-                  !available             ? "wheel-sector-unavailable" : "",
-                ].filter(Boolean).join(" ")}
-                style={{ "--sector-i": i }}
-                tabIndex={available ? 0 : -1}
-                role="menuitem"
-                aria-label={sec.label + (available ? "" : " (coming soon)")}
-                aria-disabled={!available || undefined}
-                onPointerEnter={(e) => {
-                  if (e.pointerType === "touch") return;
-                  setHoveredIndex(i);
-                }}
-                // No onPointerLeave here — label stays until leaving the ring boundary
-                onClick={() => {
-                  if (available) onNavigate(sec.href);
-                }}
+                d={arcPath(CX, CY, THREAD_R, startAngle, endAngle)}
+                className={"wheel-active-arc" + (!available ? " wheel-active-arc-unavailable" : "")}
+                style={{ pointerEvents: "none" }}
               />
             );
-          })}
+          })()}
 
-          </g>
-
-          {/* ---- ICONS — one per sector, pointer-events:none ---- */}
+          {/* ---- LAYER 3: ICONS — centred on the circumference, pointer-events:none ---- */}
           {sectors.map((sec, i) => {
-            const startAngle = START_OFFSET + i * SLICE;
-            const endAngle   = startAngle + SLICE;
-            const { x, y }   = sectorCentroid(CX, CY, INNER_R, OUTER_R, startAngle, endAngle);
-            const iconPath   = ICONS[sec.icon] ?? "";
-            const isActive   = i === activeIndex;
-            const available  = !!sec.href;
+            const mid      = sectorMid(START_OFFSET + i * SLICE, START_OFFSET + (i + 1) * SLICE);
+            const ix       = CX + ICON_R * Math.cos(mid);
+            const iy       = CY + ICON_R * Math.sin(mid);
+            const iconPath = ICONS[sec.icon] ?? "";
+            const isActive = i === activeIndex;
+            const available = !!sec.href;
 
             return (
               <g
                 key={sec.label + "-icon"}
-                transform={`translate(${x - 12 * ICON_SCALE}, ${y - 12 * ICON_SCALE}) scale(${ICON_SCALE})`}
+                transform={`translate(${ix - 12 * ICON_SCALE}, ${iy - 12 * ICON_SCALE}) scale(${ICON_SCALE})`}
                 className={[
                   "wheel-icon",
-                  isActive   ? "wheel-icon-active"      : "",
-                  !available ? "wheel-icon-unavailable"  : "",
+                  isActive   ? "wheel-icon-active"     : "",
+                  !available ? "wheel-icon-unavailable" : "",
                 ].filter(Boolean).join(" ")}
                 style={{ pointerEvents: "none" }}
                 aria-hidden="true"
               >
-                {/* Split icon path string by 'M' to render multi-segment icons */}
                 {iconPath.split(/(?=M)/).filter(Boolean).map((d, di) => (
                   <path
                     key={di}
@@ -428,29 +392,68 @@ function RadialWheel({ item, anchorPos, onNavigate, onClose, isClosing }) {
             );
           })}
 
-          {/* ---- OUTER RING (decorative, no events) ---- */}
-          <circle
-            cx={CX} cy={CY} r={OUTER_R + 1}
-            className="wheel-outer-ring"
-            fill="none"
-            style={{ pointerEvents: "none" }}
-          />
-
-          {/* ---- HUB — empty, clears active sector but keeps wheel open.
-               onClick is intentionally absent so hub clicks do nothing. ---- */}
-          <circle
-            cx={CX} cy={CY} r={INNER_R}
-            className="wheel-hub"
-            style={{ pointerEvents: "all" }}
-            onPointerEnter={(e) => {
+          {/* ---- LAYER 4: INVISIBLE HIT AREAS — donut slices that own all pointer events ---- */}
+          <g
+            onPointerLeave={(e) => {
               if (e.pointerType === "touch") return;
-              // Clear active sector but do NOT close the wheel
               setHoveredIndex(null);
             }}
-          />
+          >
+            {/* Transparent boundary circle — keeps hover alive when crossing between slices */}
+            <circle
+              cx={CX} cy={CY} r={HIT_OUTER_R + 2}
+              fill="transparent"
+              stroke="none"
+              style={{ pointerEvents: "all", cursor: "default" }}
+            />
+
+            {sectors.map((sec, i) => {
+              const available = !!sec.href;
+              const isFocused = focusedIndex === i && hoveredIndex === null;
+
+              return (
+                <path
+                  key={sec.label + "-hit"}
+                  d={hitPath(i)}
+                  fill="transparent"
+                  stroke="none"
+                  className={[
+                    "wheel-hit",
+                    i === activeIndex ? "wheel-hit-active"     : "",
+                    isFocused         ? "wheel-hit-focused"    : "",
+                    !available        ? "wheel-hit-unavailable": "",
+                  ].filter(Boolean).join(" ")}
+                  tabIndex={available ? 0 : -1}
+                  role="menuitem"
+                  aria-label={sec.label + (available ? "" : " (coming soon)")}
+                  aria-disabled={!available || undefined}
+                  style={{ pointerEvents: "all" }}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === "touch") return;
+                    setHoveredIndex(i);
+                  }}
+                  onClick={() => {
+                    if (available) onNavigate(sec.href);
+                  }}
+                />
+              );
+            })}
+
+            {/* Central dead zone — clears active sector without closing wheel */}
+            <circle
+              cx={CX} cy={CY} r={HIT_INNER_R}
+              fill="transparent"
+              stroke="none"
+              style={{ pointerEvents: "all", cursor: "default" }}
+              onPointerEnter={(e) => {
+                if (e.pointerType === "touch") return;
+                setHoveredIndex(null);
+              }}
+            />
+          </g>
         </svg>
 
-        {/* ---- HOVER LABEL — HTML div, one at a time, outside the ring ---- */}
+        {/* ---- HOVER LABEL — HTML div, one at a time ---- */}
         {activeIndex !== null && hoverLabelStyle && (
           <div
             className="wheel-hover-label"
