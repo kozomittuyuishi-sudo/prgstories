@@ -68,7 +68,7 @@ const NAV_ITEMS = [
     id: "about",
     label: "About",
     panel: [
-      { label: "About prgstories", href: "/about", icon: "openbook", description: "What this place is" },
+      { label: "About Carl Chronicles", href: "/about", icon: "openbook", description: "What this place is" },
       { label: "The Author",       href: null,     icon: "quill",    description: "Who writes here" },
       { label: "Contact",          href: null,     icon: "envelope", description: "Get in touch" },
     ],
@@ -612,7 +612,7 @@ function Navbar() {
             </button>
 
             <Link to="/" className="logo" onClick={handleNavigate}>
-              prgstories
+              Carl Chronicles
             </Link>
           </div>
 
@@ -727,7 +727,7 @@ function Stories() {
       <div className="page-header">
 
         <div className="home-eyebrow">
-          PRGSTORIES
+          CARL CHRONICLES
         </div>
 
         <h1>
@@ -1097,7 +1097,7 @@ function About() {
       <div className="page-header">
 
         <div className="home-eyebrow">
-          PRGSTORIES
+          CARL CHRONICLES
         </div>
 
         <h1>
@@ -1110,9 +1110,9 @@ function About() {
       <div className="about-content">
 
         <p>
-          prgstories is a collection of stories,
+          Carl Chronicles is a collection of stories,
           characters and worlds brought together
-          in one place.
+          in one place. Every World Has a Story.
         </p>
 
       </div>
