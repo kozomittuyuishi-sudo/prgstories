@@ -10,6 +10,7 @@ import {
 import { useState, useRef, useEffect, useCallback } from "react";
 
 import stories from "./data/stories";
+import ForgottenRealm from "./components/intro/ForgottenRealm.jsx";
 import "./App.css";
 
 
@@ -18,13 +19,13 @@ function Background() {
     <div className="background-layer">
       <img
         className="background-image"
-        src="/images/ultron.png"
+        src="D:\Projects\Carl Chronicles\public\video\video 4.mp4"
         alt=""
       />
 
       <video
         className="background-video"
-        src="/video/Ultron.mp4"
+        src="video\video 4.mp4"
         autoPlay
         muted
         loop
@@ -1126,9 +1127,26 @@ function About() {
    APP
    ========================================================= */
 
+/* =========================================================
+   FORGOTTEN REALM — guard
+   The intro only activates when the visitor lands on the
+   root path ("/"). Direct access to any other URL (a story,
+   the stories list, /about) loads that page immediately
+   without any sentinel height or overlay interference.
+
+   This flag is evaluated once at module load time, before
+   React renders anything, so it is stable and accurate for
+   the lifetime of the page.
+   ========================================================= */
+const SHOW_INTRO = window.location.pathname === "/";
+
+
 function App() {
   return (
     <BrowserRouter>
+
+      {/* Cinematic intro layer — rendered only on the homepage entry */}
+      {SHOW_INTRO && <ForgottenRealm />}
 
       <Background />
 

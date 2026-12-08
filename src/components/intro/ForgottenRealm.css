@@ -1,0 +1,384 @@
+/* =====================================================================
+   ForgottenRealm.css
+   Cinematic intro layer for Carl Chronicles — Forgotten Realm
+
+   All animation is driven by --fr-progress (0 → 1), a CSS custom
+   property set by ForgottenRealm.jsx on the .fr-overlay element.
+
+   Value meaning:
+     0  = intro fully visible, visitor has not scrolled
+     1  = intro fully dismissed, homepage is exposed
+
+   Design principles:
+     - No JavaScript animation loops. Pure CSS calc() against progress.
+     - Smooth, continuous interpolation — not stepped.
+     - Respects prefers-reduced-motion.
+     - Layer stays out of the way (pointer-events:none, aria-hidden)
+       once dismissed.
+   ===================================================================== */
+
+
+/* -----------------------------------------------------------------------
+   OVERLAY — fixed full-viewport container
+   z-index: 300 — above navbar (100) and radial wheel (110)
+   ----------------------------------------------------------------------- */
+
+.fr-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+
+  /* pointer-events are on; visitor scrolls the page behind this layer */
+  pointer-events: none;
+
+  /* Fade the whole overlay out as progress approaches 1 */
+  opacity: calc(1 - (var(--fr-progress, 0) * 1.4));
+
+  /* Clamp opacity so it doesn't go negative (browser handles it, but be safe) */
+  /* NOTE: calc(1 - x*1.4) hits 0 at progress ≈ 0.71, then holds at 0 */
+  /* This makes the final quarter of the scroll feel instant — the site
+     is already fully revealed before the sentinel height is exhausted. */
+
+  will-change: opacity;
+  contain: layout style;
+}
+
+.fr-overlay-dismissed {
+  /* Immediately non-interactive and invisible once dismissed */
+  pointer-events: none !important;
+  opacity: 0 !important;
+  /* Allow display:none after transition completes */
+  transition: opacity 0.3s ease;
+}
+
+
+/* -----------------------------------------------------------------------
+   MEDIA LAYER — video + fallback image
+   ----------------------------------------------------------------------- */
+
+.fr-media {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+
+  /* Scale up as scroll progresses — subtle zoom-in feel */
+  transform: scale(calc(1 + var(--fr-progress, 0) * 0.08));
+  /* Parallax: shift upward slightly */
+  transform: scale(calc(1 + var(--fr-progress, 0) * 0.08))
+             translateY(calc(var(--fr-progress, 0) * -4%));
+
+  will-change: transform;
+}
+
+.fr-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.fr-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+
+  /* Hidden by default — video is visible. Shown when video fails. */
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.fr-fallback-visible {
+  opacity: 1;
+}
+
+
+/* -----------------------------------------------------------------------
+   DARK CINEMATIC OVERLAY
+   Preserves atmosphere while ensuring text legibility
+   ----------------------------------------------------------------------- */
+
+.fr-dark-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(5, 8, 12, 0.52) 0%,
+      rgba(5, 8, 12, 0.28) 40%,
+      rgba(5, 8, 12, 0.44) 80%,
+      rgba(5, 8, 12, 0.72) 100%
+    );
+  pointer-events: none;
+}
+
+
+/* -----------------------------------------------------------------------
+   VIGNETTE
+   ----------------------------------------------------------------------- */
+
+.fr-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse at 50% 50%,
+      transparent 30%,
+      rgba(0, 0, 0, 0.62) 100%
+    );
+  pointer-events: none;
+}
+
+
+/* -----------------------------------------------------------------------
+   TYPOGRAPHY CONTAINER
+   Centred over the composition
+   ----------------------------------------------------------------------- */
+
+.fr-typography {
+  position: absolute;
+  inset: 0;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  gap: 0;
+
+  /* Fade and lift as scroll progresses */
+  opacity: calc(1 - var(--fr-progress, 0) * 2.4);
+  transform: translateY(calc(var(--fr-progress, 0) * -6vh))
+             scale(calc(1 - var(--fr-progress, 0) * 0.06));
+
+  pointer-events: none;
+  user-select: none;
+
+  will-change: opacity, transform;
+}
+
+
+/* -----------------------------------------------------------------------
+   EYEBROW — small label above the main title
+   ----------------------------------------------------------------------- */
+
+.fr-eyebrow {
+  font-family: "Cinzel", serif;
+  font-size: clamp(9px, 1vw, 12px);
+  font-weight: 500;
+  letter-spacing: 0.46em;
+  text-transform: uppercase;
+  color: rgba(200, 215, 230, 0.55);
+  margin-bottom: 22px;
+
+  /* Appear on load with a slight delay */
+  animation: fr-fade-up 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+
+/* -----------------------------------------------------------------------
+   MAIN TITLE
+   ----------------------------------------------------------------------- */
+
+.fr-title {
+  font-family: "Cinzel Decorative", serif;
+  font-size: clamp(38px, 7vw, 96px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: center;
+
+  /* Metallic silver — matches the site logo */
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #e0e0e0 20%,
+    #9a9a9a 44%,
+    #f5f5f5 58%,
+    #7a7a7a 78%,
+    #ffffff 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+
+  /* Restrained glow — readable against all three backgrounds */
+  filter: drop-shadow(0 2px 24px rgba(255, 255, 255, 0.14));
+
+  /* Appear on load */
+  animation: fr-fade-up 1.6s cubic-bezier(0.22, 1, 0.36, 1) 0.4s both;
+}
+
+
+/* -----------------------------------------------------------------------
+   TAGLINE
+   ----------------------------------------------------------------------- */
+
+.fr-tagline {
+  font-family: "Cormorant Garamond", serif;
+  font-size: clamp(14px, 1.8vw, 22px);
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: rgba(220, 225, 235, 0.72);
+  margin-top: 24px;
+  text-align: center;
+
+  /* Appear last on load */
+  animation: fr-fade-up 1.6s cubic-bezier(0.22, 1, 0.36, 1) 0.7s both;
+}
+
+
+/* -----------------------------------------------------------------------
+   SCROLL INDICATOR
+   Appears after the other elements, fades with early scroll progress
+   ----------------------------------------------------------------------- */
+
+.fr-scroll-indicator {
+  position: absolute;
+  bottom: clamp(32px, 5vh, 64px);
+  left: 50%;
+  transform: translateX(-50%);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+
+  /* Fade out earlier than the main title */
+  opacity: calc(1 - var(--fr-progress, 0) * 5);
+
+  animation: fr-fade-up 1.6s cubic-bezier(0.22, 1, 0.36, 1) 1.2s both;
+}
+
+.fr-scroll-label {
+  font-family: "Cinzel", serif;
+  font-size: clamp(8px, 0.85vw, 11px);
+  font-weight: 500;
+  letter-spacing: 0.5em;
+  text-transform: uppercase;
+  color: rgba(190, 210, 230, 0.55);
+  white-space: nowrap;
+}
+
+.fr-scroll-line {
+  display: block;
+  width: 1px;
+  height: clamp(24px, 3vh, 40px);
+  background: linear-gradient(
+    180deg,
+    rgba(190, 210, 230, 0.55),
+    transparent
+  );
+
+  /* Subtle breathing animation */
+  animation: fr-scroll-pulse 2.4s ease-in-out 1.8s infinite;
+}
+
+@keyframes fr-scroll-pulse {
+  0%, 100% { opacity: 0.55; transform: scaleY(1); }
+  50%       { opacity: 0.90; transform: scaleY(1.15); }
+}
+
+
+/* -----------------------------------------------------------------------
+   SENTINEL — the spacer div that provides scroll distance.
+   Must not affect layout of the actual page content below.
+   The page content itself uses z-index to stack above the sentinel.
+   ----------------------------------------------------------------------- */
+
+.fr-sentinel {
+  position: relative;
+  z-index: 0;
+  /* width/height set via inline style */
+  pointer-events: none;
+  user-select: none;
+}
+
+
+/* -----------------------------------------------------------------------
+   LOAD ANIMATIONS
+   ----------------------------------------------------------------------- */
+
+@keyframes fr-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+
+/* -----------------------------------------------------------------------
+   REDUCED MOTION
+   Remove all animation; show content immediately.
+   ----------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .fr-overlay {
+    /* Disable scroll-driven opacity; hold full opacity */
+    opacity: 1;
+    will-change: auto;
+  }
+
+  .fr-media {
+    transform: none !important;
+    will-change: auto;
+  }
+
+  .fr-typography {
+    opacity: 1 !important;
+    transform: none !important;
+    will-change: auto;
+  }
+
+  .fr-scroll-indicator {
+    opacity: 1 !important;
+  }
+
+  .fr-eyebrow,
+  .fr-title,
+  .fr-tagline,
+  .fr-scroll-indicator {
+    animation: none;
+  }
+
+  .fr-scroll-line {
+    animation: none;
+  }
+
+  /* Dismissed state still applies — a11y-safe skip mechanism */
+  .fr-overlay-dismissed {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}
+
+
+/* -----------------------------------------------------------------------
+   MOBILE ADJUSTMENTS
+   ----------------------------------------------------------------------- */
+
+@media (max-width: 600px) {
+  .fr-title {
+    padding: 0 16px;
+  }
+
+  .fr-tagline {
+    padding: 0 24px;
+  }
+
+  .fr-scroll-label {
+    letter-spacing: 0.36em;
+  }
+}
